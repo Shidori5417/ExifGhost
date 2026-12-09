@@ -17,6 +17,7 @@ from typing import Literal
 
 import piexif
 from mutagen import File as MutagenFile
+from mutagen.apev2 import APEv2, APENoHeaderError
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3, ID3NoHeaderError
 from PIL import Image, ImageOps, ImageSequence
@@ -508,6 +509,12 @@ def _clean_mutagen(path: Path) -> CleanResult:
                 tags.delete(output)
             except ID3NoHeaderError:
                 removed = []
+            try:
+                ape = APEv2(output)
+                removed.extend(f"APEv2:{key}" for key in ape)
+                ape.delete(output)
+            except APENoHeaderError:
+                pass
             result.status = "success"
             result.cleaned_path = output
             result.removed_fields = removed or ["(Tag bulunamadı)"]
@@ -551,6 +558,13 @@ def clean_file(path: Path) -> CleanResult:
     if not path.exists():
         return CleanResult(original_path=path, status="error", error_msg="Dosya bulunamadı")
 
+    try:
+        return _clean_by_extension(path)
+    except OSError as exc:
+        return CleanResult(original_path=path, status="error", error_msg=str(exc))
+
+
+def _clean_by_extension(path: Path) -> CleanResult:
     ext = path.suffix.lower()
     if ext in {".jpg", ".jpeg"}:
         return _clean_jpeg(path)

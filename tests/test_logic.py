@@ -11,6 +11,7 @@ from pathlib import Path
 
 import piexif
 import pytest
+from mutagen.apev2 import APEv2, APENoHeaderError
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import ID3, TIT2
 from mutagen.mp4 import MP4, MP4Cover
@@ -646,3 +647,30 @@ def test_jpeg_orientation_fallback_notes_quality_drop(tmp_path, monkeypatch):
     res = clean_file(src)
     assert res.status == "success" and res.reencoded
     assert any("95" in n for n in res.notes)
+
+
+def test_mp3_removes_apev2(tmp_path):
+    source = tmp_path / "private.mp3"
+    source.write_bytes(MP3_FRAMES)
+    tags = APEv2()
+    tags["Artist"] = "Private artist"
+    tags.save(source)
+    result = clean_file(source)
+    assert result.status == "success"
+    assert "APEv2:Artist" in result.removed_fields
+    with pytest.raises(APENoHeaderError):
+        APEv2(result.cleaned_path)
+    assert str(APEv2(source)["Artist"]) == "Private artist"
+
+
+def test_output_creation_failure_is_reported(tmp_path, monkeypatch):
+    source = tmp_path / "private.mp3"
+    source.write_bytes(MP3_FRAMES)
+
+    def denied(path):
+        raise PermissionError("read-only directory")
+
+    monkeypatch.setattr(logic, "_out", denied)
+    result = clean_file(source)
+    assert result.status == "error"
+    assert "read-only directory" in result.error_msg

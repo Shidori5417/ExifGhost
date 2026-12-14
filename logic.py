@@ -303,16 +303,23 @@ def _clean_jpeg(path: Path) -> CleanResult:
 
             if orientation in _JPEGTRAN_OPS:
                 rotated = _jpegtran_rotate(stripped, _JPEGTRAN_OPS[orientation])
+                final: bytes | None = None
                 if rotated is not None:
-                    final, _ = strip_jpeg_segments(rotated)   # jpegtran çıktısını da doğrula
+                    try:
+                        final, _ = strip_jpeg_segments(rotated)   # jpegtran çıktısını da doğrula
+                    except ValueError as exc:
+                        # Geçersiz jpegtran çıktısı dosyayı hataya düşürmesin; yeniden kodlamaya geç
+                        log.warning("jpegtran çıktısı geçersiz (%s); yeniden kodlamaya düşülüyor", exc)
+                if final is not None:
                     output.write_bytes(final)
                     result.notes.append(f"Yön (Orientation={orientation}) jpegtran ile kayıpsız uygulandı")
                 else:
                     fell_back = _reencode_upright(img, output, icc)
                     result.reencoded = True
                     result.notes.append(
-                        f"Yön (Orientation={orientation}) kayıpsız uygulanamadı (jpegtran yok veya "
-                        "boyutlar MCU'ya uymuyor); görüntü yeniden kodlandı (kayıplı)")
+                        f"Yön (Orientation={orientation}) kayıpsız uygulanamadı (jpegtran yok, "
+                        "boyutlar MCU'ya uymuyor veya jpegtran çıktısı geçersiz); "
+                        "görüntü yeniden kodlandı (kayıplı)")
                     if fell_back:
                         result.notes.append(
                             "Kaynak kalite tabloları kullanılamadı; kalite 95'e düşürüldü")

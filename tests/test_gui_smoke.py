@@ -54,3 +54,21 @@ def test_main_window_processes_a_file_via_worker_queue(app, tmp_path):
     assert result.status == "success"
     assert result.cleaned_path.exists() and result.cleaned_path.name == "foto_cleaned.jpg"
     assert app.shown and "Başarılı  : 1" in app.shown[0]
+
+
+def test_add_files_is_rejected_while_cleaning(app, tmp_path):
+    first = tmp_path / "a.jpg"
+    late = tmp_path / "b.jpg"
+    for p in (first, late):
+        Image.new("RGB", (8, 8), (1, 2, 3)).save(p, "JPEG")
+
+    app.add_files([first])
+    app._cleaning = True                       # temizleme sürüyor
+    app.add_files([late])
+
+    assert app.files == [first] and len(app.file_rows) == 1
+    assert "eklenemez" in app._status_var.get()
+
+    app._cleaning = False                      # işlem bitince ekleme yeniden çalışır
+    app.add_files([late])
+    assert app.files == [first, late] and len(app.file_rows) == 2

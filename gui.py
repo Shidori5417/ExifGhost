@@ -287,6 +287,11 @@ class App(ctk.CTk):
 
     # ── Dosya yönetimi ──
     def add_files(self, paths: list[Path]) -> None:
+        if self._cleaning:
+            # İşçi iş parçacığı listeyi dolaşırken eklenen dosyalar ya atlanır ya da
+            # özetteki toplamı bozar; sessizce "bekliyor" kalmasın diye reddet.
+            self._set_status("⚠ Temizleme sürerken dosya eklenemez; işlem bitince tekrar deneyin")
+            return
         added = 0
         skipped_fmt = 0
         for p in paths:
@@ -355,8 +360,9 @@ class App(ctk.CTk):
         self.after(100, self._poll_queue)
 
     def _worker(self) -> None:
-        total = len(self.files)
-        for idx, path in enumerate(self.files):
+        files = list(self.files)       # anlık görüntü: tur boyunca sabit kalır
+        total = len(files)
+        for idx, path in enumerate(files):
             self._queue.put(("progress", idx, None))
             result = clean_file(path)
             self._queue.put(("result", idx, result))

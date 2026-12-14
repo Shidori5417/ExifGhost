@@ -649,6 +649,19 @@ def test_jpeg_orientation_fallback_notes_quality_drop(tmp_path, monkeypatch):
     assert any("95" in n for n in res.notes)
 
 
+def test_jpeg_invalid_jpegtran_output_falls_back_to_reencode(tmp_path, monkeypatch):
+    # jpegtran geçersiz bayt döndürürse dosya "error" olmamalı; yeniden kodlama yoluna düşmeli.
+    monkeypatch.setattr(logic, "_jpegtran_rotate", lambda stripped, op: b"bu bir jpeg degil")
+    src = tmp_path / "f.jpg"
+    make_jpeg(src, orientation=6)
+    res = clean_file(src)
+    assert res.status == "success" and res.reencoded
+    assert any("yeniden kodlan" in n for n in res.notes)
+    with Image.open(res.cleaned_path) as out:
+        assert out.size == (20, 40)
+        assert not out.getexif().get(0x0112)
+
+
 def test_mp3_removes_apev2(tmp_path):
     source = tmp_path / "private.mp3"
     source.write_bytes(MP3_FRAMES)
